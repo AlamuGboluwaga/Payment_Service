@@ -25,7 +25,7 @@ public class OnboardUserService {
         if (request == null) {
             throw new RuntimeException("Request can not be empty");
         }
-        log.info("OnboardUser {}", request.getEmailAddress());
+
 
         OnboardUser onboardUser = new OnboardUser();
         onboardUser.setEmailAddress(request.getEmailAddress());
@@ -40,6 +40,8 @@ public class OnboardUserService {
         if (users.isEmpty()) {
             throw new RuntimeException("No users found");
         }
+
+
         return users.stream().map(user -> {
             OnboardUserResponseDto userDto = new OnboardUserResponseDto();
             userDto.setId(user.getId());
