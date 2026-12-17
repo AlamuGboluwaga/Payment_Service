@@ -2,17 +2,13 @@ package com.elroi.payment_services;
 
 import com.elroi.payment_services.payment.GblobalExceptionHandler.DuplicateIdempotencyKey;
 import com.elroi.payment_services.payment.GblobalExceptionHandler.InvalidAmountException;
-import com.elroi.payment_services.payment.Payment;
-import com.elroi.payment_services.payment.PaymentRepository;
-import com.elroi.payment_services.payment.PaymentStatus;
-import com.elroi.payment_services.payment.PaystackClient;
+import com.elroi.payment_services.payment.*;
 import com.elroi.payment_services.payment.dtos.PaymentRequest;
 import com.elroi.payment_services.payment.dtos.PaymentResponse;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import tools.jackson.databind.JsonNode;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -60,13 +56,12 @@ public class PaymentServices {
 //          Payment payment = Payment.builder().email(request.getEmail()).amount(amount).currency("NGN").reference(reference).idempotencyKey(idempotencyKey).status(status).build();
             Payment savedepayment = repository.saveAndFlush(payment);
             Long amountKobo = amount.movePointRight(2).longValueExact();
-
-            log.info("callbackurl {}", callbackurl);
-            JsonNode data = paystack.initialize(request.getEmail(), amountKobo, reference, callbackurl);
-
+            var data = paystack.initialize(request.getEmail(), amountKobo, reference, callbackurl);
             savedepayment.setAuthorizationUrl(data.path("authorization_url").asString());
+            log.info("JsonNode {}", data);
 
-            return PaymentResponse.from(savedepayment);
+
+            return PaymentResponse.from(repository.save(payment));
         } catch (ArithmeticException e) {
             throw new InvalidAmountException("message : Transaction amount must have at most 2 decimal places");
         }
@@ -74,4 +69,35 @@ public class PaymentServices {
     }
 
 
+    public PaymentResponse verify(String reference) {
+
+        Payment payment = repository.findByReference(reference).orElseThrow(() -> new PaymentNotFoundException(reference));
+
+        if (payment.getStatus().equals(PaymentStatus.SUCCESS)) {
+            PaymentResponse.from(payment);
+        }
+        var data = paystack.verify(reference);
+        log.info("Verified {}", data);
+
+        String verifiedReference = data.path("reference").asString();
+        String verifiedStatus = data.path("status").asString();
+        Long verifiedAmount = data.path("amount").longValue(-1);
+        String verifiedCurrency = data.path("currency").toString();
+        var verifiedId = data.path("id");
+        if ("success".equalsIgnoreCase(verifiedStatus)) {
+            payment.setStatus(PaymentStatus.SUCCESS);
+            if (verifiedId.canConvertToLong()) {
+                payment.setProviderTransactionId(verifiedId.longValue());
+            }
+        } else if ("failed".equalsIgnoreCase(verifiedStatus) || "abandoned".equalsIgnoreCase(verifiedStatus)) {
+            payment.setStatus(PaymentStatus.FAILED);
+        }
+
+        return PaymentResponse.from(payment);
+    }
+
+//    @Transactional(readOnly = true)
+//    public PaymentResponse get(String reference) {
+//        return PaymentResponse.from(repository.findByReference(reference).orElseThrow(() -> new PaymentNotFoundException(reference)));
+// }
 }

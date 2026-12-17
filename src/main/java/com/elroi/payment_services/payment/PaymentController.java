@@ -18,7 +18,6 @@ public class PaymentController {
         this.service = service;
     }
 
-
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
 
@@ -33,11 +32,10 @@ public class PaymentController {
 //        return service.get(reference);
 //    }
 
-//    @GetMapping("/{reference}/verify")
-//    public PaymentResponse verify(
-//            @PathVariable String reference) {
-//        return service.verify(reference);
-//    }
+    @GetMapping("/{reference}/verify")
+    public PaymentResponse verify(@PathVariable String reference) {
+        return service.verify(reference);
+    }
 //
 //    @GetMapping("/callback")
 //    public PaymentResponse callback(
